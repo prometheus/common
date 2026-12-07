@@ -94,6 +94,7 @@ func Slog() []any {
 		"goversion", GoVersion,
 		"goos", GoOS,
 		"goarch", GoArch,
+		"tags", GetTags(),
 	}
 }
 
