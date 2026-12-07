@@ -26,3 +26,26 @@ func TestPrometheusUserAgent(t *testing.T) {
 func TestComponentUserAgent(t *testing.T) {
 	require.Equal(t, "Component/"+Version, ComponentUserAgent("Component"))
 }
+
+func TestSlogRevision(t *testing.T) {
+	origRevision, origComputed := Revision, computedRevision
+	t.Cleanup(func() { Revision, computedRevision = origRevision, origComputed })
+
+	findRevision := func(attrs []any) any {
+		for i := 0; i+1 < len(attrs); i += 2 {
+			if attrs[i] == "revision" {
+				return attrs[i+1]
+			}
+		}
+		return nil
+	}
+
+	// Without a revision set at build time, Slog falls back to the
+	// revision computed from the build info, like Info and Print do.
+	Revision, computedRevision = "", "abc123"
+	require.Equal(t, "abc123", findRevision(Slog()))
+
+	// A revision set at build time takes precedence.
+	Revision = "def456"
+	require.Equal(t, "def456", findRevision(Slog()))
+}
