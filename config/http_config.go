@@ -34,11 +34,12 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/mwitkow/go-conntrack"
-	"github.com/prometheus/common/config/internal/secretvalue"
 	"go.yaml.in/yaml/v2"
 	"golang.org/x/net/http/httpproxy"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
+
+	"github.com/prometheus/common/config/internal/secretvalue"
 )
 
 const (
