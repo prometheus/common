@@ -1036,7 +1036,7 @@ func sampleWithLabels(count int) string {
 	var sample strings.Builder
 
 	sample.WriteString("foo{")
-	for i := 0; i < count; i++ {
+	for i := range count {
 		if i > 0 {
 			sample.WriteByte(',')
 		}
