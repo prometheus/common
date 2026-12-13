@@ -15,6 +15,7 @@ package expfmt
 
 import (
 	"bytes"
+	"errors"
 	"math"
 	"strings"
 	"testing"
@@ -894,5 +895,69 @@ func TestOpenMetricsCreateError(t *testing.T) {
 				i, expected, got,
 			)
 		}
+	}
+}
+
+// onceFailingWriter rejects one byte at a fixed stream offset, then accepts
+// further writes so the test can detect whether the encoder stopped.
+type onceFailingWriter struct {
+	bytes.Buffer
+	failAt int
+	err    error
+	failed bool
+}
+
+func (w *onceFailingWriter) Write(p []byte) (int, error) {
+	if !w.failed && w.Len()+len(p) > w.failAt {
+		n, _ := w.Buffer.Write(p[:w.failAt-w.Len()])
+		w.failed = true
+		return n, w.err
+	}
+	return w.Buffer.Write(p)
+}
+
+func (w *onceFailingWriter) WriteString(s string) (int, error) {
+	return w.Write([]byte(s))
+}
+
+func (w *onceFailingWriter) WriteByte(b byte) error {
+	_, err := w.Write([]byte{b})
+	return err
+}
+
+func TestOpenMetricsCreatedLinesPreserveSampleWriteError(t *testing.T) {
+	ts := &timestamppb.Timestamp{Seconds: 1}
+	for _, tc := range []struct {
+		typ        dto.MetricType
+		name       string
+		sampleLine string
+		metric     *dto.Metric
+	}{
+		{dto.MetricType_COUNTER, "requests_total", "requests_total 1.0\n", &dto.Metric{Counter: &dto.Counter{Value: proto.Float64(1), CreatedTimestamp: ts}}},
+		{dto.MetricType_SUMMARY, "latency", "latency_count 1\n", &dto.Metric{Summary: &dto.Summary{SampleCount: proto.Uint64(1), CreatedTimestamp: ts}}},
+		{dto.MetricType_HISTOGRAM, "duration", "duration_count 1\n", &dto.Metric{Histogram: &dto.Histogram{SampleCount: proto.Uint64(1), CreatedTimestamp: ts}}},
+	} {
+		t.Run(tc.typ.String(), func(t *testing.T) {
+			in := &dto.MetricFamily{Name: proto.String(tc.name), Type: tc.typ.Enum(), Metric: []*dto.Metric{tc.metric}}
+			var normal bytes.Buffer
+			if _, err := MetricFamilyToOpenMetrics(&normal, in, WithCreatedLines()); err != nil {
+				t.Fatal(err)
+			}
+			sample := strings.Index(normal.String(), tc.sampleLine)
+			if sample < 0 || !strings.Contains(normal.String(), "_created ") {
+				t.Fatalf("expected sample and created lines in %q", normal.String())
+			}
+
+			failAt := sample + strings.IndexByte(tc.sampleLine, ' ') + 1
+			wantErr := errors.New("write rejected")
+			w := &onceFailingWriter{failAt: failAt, err: wantErr}
+			n, err := MetricFamilyToOpenMetrics(w, in, WithCreatedLines())
+			if !errors.Is(err, wantErr) {
+				t.Fatalf("got error %v, want %v; wrote %q", err, wantErr, w.String())
+			}
+			if n != failAt || w.String() != normal.String()[:failAt] {
+				t.Fatalf("should stop at the failing write: got %d bytes, output %q", n, w.String())
+			}
+		})
 	}
 }
