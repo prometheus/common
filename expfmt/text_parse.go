@@ -62,7 +62,8 @@ type TextParser struct {
 	currentMF            *dto.MetricFamily
 	currentMetric        *dto.Metric
 	currentLabelPair     *dto.LabelPair
-	currentLabelPairs    []*dto.LabelPair // Temporarily stores label pairs while parsing a metric line.
+	currentLabelPairs    []*dto.LabelPair    // Temporarily stores label pairs while parsing a metric line.
+	currentLabelNames    map[string]struct{} // Label names in currentLabelPairs, used to reject duplicates.
 
 	// The remaining member variables are only used for summaries/histograms.
 	currentLabels map[string]string // All labels including '__name__' but excluding 'quantile'/'le'
@@ -169,9 +170,14 @@ func normalizeHistogram(histogram *dto.Histogram) {
 	}
 }
 
+func (p *TextParser) clearLabelPairs() {
+	p.currentLabelPairs = nil
+	p.currentLabelNames = nil
+}
+
 func (p *TextParser) reset(in io.Reader) {
 	p.metricFamiliesByName = map[string]*dto.MetricFamily{}
-	p.currentLabelPairs = nil
+	p.clearLabelPairs()
 	if p.buf == nil {
 		p.buf = bufio.NewReader(in)
 	} else {
@@ -346,11 +352,11 @@ func (p *TextParser) startLabelName() stateFn {
 			// so this is a malformed exposition. This mirrors the guard in
 			// startLabelValue. currentMetric is cleared at the start of each line.
 			p.parseError("invalid metric name")
-			p.currentLabelPairs = nil
+			p.clearLabelPairs()
 			return nil
 		}
 		p.currentMetric.Label = append(p.currentMetric.Label, p.currentLabelPairs...)
-		p.currentLabelPairs = nil
+		p.clearLabelPairs()
 		if p.skipBlankTab(); p.err != nil {
 			return nil // Unexpected end of input.
 		}
@@ -387,7 +393,7 @@ func (p *TextParser) startLabelName() stateFn {
 			case '}':
 				p.setOrCreateCurrentMF()
 				if p.err != nil {
-					p.currentLabelPairs = nil
+					p.clearLabelPairs()
 					return nil
 				}
 				if p.currentMF.Type == nil {
@@ -395,7 +401,7 @@ func (p *TextParser) startLabelName() stateFn {
 				}
 				p.currentMetric = &dto.Metric{}
 				p.currentMetric.Label = append(p.currentMetric.Label, p.currentLabelPairs...)
-				p.currentLabelPairs = nil
+				p.clearLabelPairs()
 				if p.skipBlankTab(); p.err != nil {
 					return nil // Unexpected end of input.
 				}
@@ -406,18 +412,18 @@ func (p *TextParser) startLabelName() stateFn {
 			}
 		}
 		p.parseError(fmt.Sprintf("expected '=' after label name, found %q", p.currentByte))
-		p.currentLabelPairs = nil
+		p.clearLabelPairs()
 		return nil
 	}
 	p.currentLabelPair = &dto.LabelPair{Name: proto.String(p.currentToken.String())}
 	if p.currentLabelPair.GetName() == string(model.MetricNameLabel) {
 		p.parseError(fmt.Sprintf("label name %q is reserved", model.MetricNameLabel))
-		p.currentLabelPairs = nil
+		p.clearLabelPairs()
 		return nil
 	}
 	if !p.scheme.IsValidLabelName(p.currentLabelPair.GetName()) {
 		p.parseError(fmt.Sprintf("invalid label name %q", p.currentLabelPair.GetName()))
-		p.currentLabelPairs = nil
+		p.clearLabelPairs()
 		return nil
 	}
 	// Special summary/histogram treatment. Don't add 'quantile' and 'le'
@@ -426,18 +432,16 @@ func (p *TextParser) startLabelName() stateFn {
 		((p.currentMF.GetType() != dto.MetricType_HISTOGRAM &&
 			p.currentMF.GetType() != dto.MetricType_GAUGE_HISTOGRAM) ||
 			p.currentLabelPair.GetName() != model.BucketLabel) {
-		p.currentLabelPairs = append(p.currentLabelPairs, p.currentLabelPair)
-	}
-	// Check for duplicate label names.
-	labels := make(map[string]struct{})
-	for _, l := range p.currentLabelPairs {
-		lName := l.GetName()
-		if _, exists := labels[lName]; exists {
+		if p.currentLabelNames == nil {
+			p.currentLabelNames = make(map[string]struct{}, len(p.currentLabelPairs)+1)
+		}
+		if _, exists := p.currentLabelNames[p.currentLabelPair.GetName()]; exists {
 			p.parseError(fmt.Sprintf("duplicate label names for metric %q", p.currentMF.GetName()))
-			p.currentLabelPairs = nil
+			p.clearLabelPairs()
 			return nil
 		}
-		labels[lName] = struct{}{}
+		p.currentLabelNames[p.currentLabelPair.GetName()] = struct{}{}
+		p.currentLabelPairs = append(p.currentLabelPairs, p.currentLabelPair)
 	}
 	return p.startLabelValue
 }
@@ -468,7 +472,7 @@ func (p *TextParser) startLabelValue() stateFn {
 			if p.currentQuantile, p.err = parseFloat(p.currentLabelPair.GetValue()); p.err != nil {
 				// Create a more helpful error message.
 				p.parseError(fmt.Sprintf("expected float as value for 'quantile' label, got %q", p.currentLabelPair.GetValue()))
-				p.currentLabelPairs = nil
+				p.clearLabelPairs()
 				return nil
 			}
 		} else {
@@ -500,14 +504,14 @@ func (p *TextParser) startLabelValue() stateFn {
 			return nil
 		}
 		p.currentMetric.Label = append(p.currentMetric.Label, p.currentLabelPairs...)
-		p.currentLabelPairs = nil
+		p.clearLabelPairs()
 		if p.skipBlankTab(); p.err != nil {
 			return nil // Unexpected end of input.
 		}
 		return p.readingValue
 	default:
 		p.parseError(fmt.Sprintf("unexpected end of label value %q", p.currentLabelPair.GetValue()))
-		p.currentLabelPairs = nil
+		p.clearLabelPairs()
 		return nil
 	}
 }
@@ -880,7 +884,7 @@ func (p *TextParser) readTokenAsLabelValue() {
 				p.currentToken.WriteByte('\n')
 			default:
 				p.parseError(fmt.Sprintf("invalid escape sequence '\\%c'", p.currentByte))
-				p.currentLabelPairs = nil
+				p.clearLabelPairs()
 				return
 			}
 			escaped = false
