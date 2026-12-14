@@ -646,11 +646,13 @@ func TestExtractSamplesTimestamps(t *testing.T) {
 				proto.Int64(math.MinInt64),
 			} {
 				metric.TimestampMs = timestamp
+				name := "default"
 				wantTimestamp := model.Time(42)
 				if timestamp != nil {
+					name = strconv.FormatInt(*timestamp, 10)
 					wantTimestamp = model.Time(*timestamp)
 				}
-				t.Run(strconv.FormatInt(int64(wantTimestamp), 10), func(t *testing.T) {
+				t.Run(name, func(t *testing.T) {
 					samples, err := ExtractSamples(&DecodeOptions{Timestamp: 42}, family)
 					require.NoError(t, err)
 					require.Len(t, samples, wantSamples)
