@@ -31,21 +31,31 @@ func TestSlogRevision(t *testing.T) {
 	origRevision, origComputed := Revision, computedRevision
 	t.Cleanup(func() { Revision, computedRevision = origRevision, origComputed })
 
-	findRevision := func(attrs []any) any {
-		for i := 0; i+1 < len(attrs); i += 2 {
-			if attrs[i] == "revision" {
-				return attrs[i+1]
-			}
-		}
-		return nil
-	}
-
 	// Without a revision set at build time, Slog falls back to the
 	// revision computed from the build info, like Info and Print do.
 	Revision, computedRevision = "", "abc123"
-	require.Equal(t, "abc123", findRevision(Slog()))
+	require.Equal(t, "abc123", slogValue(Slog(), "revision"))
 
 	// A revision set at build time takes precedence.
 	Revision = "def456"
-	require.Equal(t, "def456", findRevision(Slog()))
+	require.Equal(t, "def456", slogValue(Slog(), "revision"))
+}
+
+func TestSlogTags(t *testing.T) {
+	origTags := computedTags
+	t.Cleanup(func() { computedTags = origTags })
+
+	// Slog reports the build tags, like Print and BuildContext do.
+	computedTags = "netgo,builtinassets"
+	require.Equal(t, "netgo,builtinassets", slogValue(Slog(), "tags"))
+}
+
+// slogValue returns the value of key in attrs, or nil if key is absent.
+func slogValue(attrs []any, key string) any {
+	for i := 0; i+1 < len(attrs); i += 2 {
+		if attrs[i] == key {
+			return attrs[i+1]
+		}
+	}
+	return nil
 }
