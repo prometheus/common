@@ -91,7 +91,8 @@ func ResponseFormat(h http.Header) Format {
 
 // withEscapingParam adds the escaping scheme from the Content-Type parameters
 // to f, so that NewDecoder validates names the way the response was encoded.
-// Without an escaping parameter, f is returned unchanged.
+// Without a valid escaping parameter, f is returned unchanged, so it keeps the
+// format's default scheme, as escapingFor does when encoding.
 func withEscapingParam(f Format, params map[string]string) Format {
 	value, ok := params[model.EscapingKey]
 	if !ok {
@@ -99,7 +100,7 @@ func withEscapingParam(f Format, params map[string]string) Format {
 	}
 	scheme, err := model.ToEscapingScheme(value)
 	if err != nil {
-		scheme = model.NameEscapingScheme
+		return f
 	}
 	return f.WithEscapingScheme(scheme)
 }

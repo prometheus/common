@@ -445,7 +445,7 @@ func testDiscriminatorHTTPHeader(t testing.TB) {
 		},
 		{
 			input:  map[string]string{"Content-Type": `application/vnd.google.protobuf; proto=io.prometheus.client.MetricFamily; encoding=delimited; escaping=illegal`},
-			output: FmtProtoDelim.WithEscapingScheme(model.NameEscapingScheme),
+			output: FmtProtoDelim,
 		},
 		{
 			input:  map[string]string{"Content-Type": `application/vnd.google.protobuf; proto="illegal"; encoding="delimited"`},
@@ -520,6 +520,10 @@ func testDiscriminatorHTTPHeader(t testing.TB) {
 			output: FmtOpenMetrics_2_0_0.WithEscapingScheme(model.UnderscoreEscaping),
 		},
 		{
+			input:  map[string]string{"Content-Type": `application/openmetrics-text; version=2.0.0; escaping=illegal`},
+			output: FmtOpenMetrics_2_0_0,
+		},
+		{
 			input:  map[string]string{"Content-Type": `application/openmetrics-text; version=0.0.2`},
 			output: FmtUnknown,
 		},
@@ -582,6 +586,21 @@ func TestNewDecoderWithResponseFormatAcceptsUTF8Names(t *testing.T) {
 			require.Equal(t, mf.GetName(), got.GetName())
 		})
 	}
+
+	t.Run("OpenMetrics 2.0 with an invalid escaping value", func(t *testing.T) {
+		var buf bytes.Buffer
+		enc := NewEncoder(&buf, FmtOpenMetrics_2_0_0.WithEscapingScheme(model.NoEscaping))
+		require.NoError(t, enc.Encode(mf))
+		if closer, ok := enc.(Closer); ok {
+			require.NoError(t, closer.Close())
+		}
+
+		header := http.Header{}
+		header.Set("Content-Type", string(FmtOpenMetrics_2_0_0)+"; escaping=illegal")
+		var got dto.MetricFamily
+		require.NoError(t, NewDecoder(&buf, ResponseFormat(header)).Decode(&got))
+		require.Equal(t, mf.GetName(), got.GetName())
+	})
 }
 
 func TestExtractSamples(t *testing.T) {
