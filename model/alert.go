@@ -114,11 +114,11 @@ func (as Alerts) Len() int      { return len(as) }
 func (as Alerts) Swap(i, j int) { as[i], as[j] = as[j], as[i] }
 
 func (as Alerts) Less(i, j int) bool {
-	if as[i].StartsAt.Before(as[j].StartsAt) {
-		return true
+	if !as[i].StartsAt.Equal(as[j].StartsAt) {
+		return as[i].StartsAt.Before(as[j].StartsAt)
 	}
-	if as[i].EndsAt.Before(as[j].EndsAt) {
-		return true
+	if !as[i].EndsAt.Equal(as[j].EndsAt) {
+		return as[i].EndsAt.Before(as[j].EndsAt)
 	}
 	return as[i].Fingerprint() < as[j].Fingerprint()
 }
