@@ -19,8 +19,10 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -69,11 +71,29 @@ func (h *Headers) SetDirectory(dir string) {
 	}
 }
 
+// ValidateHeaders validates that none of the headers are reserved.
+func ValidateHeaders(headers map[string]string) error {
+	for _, n := range slices.Sorted(maps.Keys(headers)) {
+		if err := validateHeaderName(n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateHeaderName(name string) error {
+	canonical := http.CanonicalHeaderKey(name)
+	if _, ok := ReservedHeaders[canonical]; ok {
+		return fmt.Errorf("setting header %q is not allowed", canonical)
+	}
+	return nil
+}
+
 // Validate validates the Headers config.
 func (h *Headers) Validate() error {
-	for n := range h.Headers {
-		if _, ok := ReservedHeaders[http.CanonicalHeaderKey(n)]; ok {
-			return fmt.Errorf("setting header %q is not allowed", http.CanonicalHeaderKey(n))
+	for _, n := range slices.Sorted(maps.Keys(h.Headers)) {
+		if err := validateHeaderName(n); err != nil {
+			return err
 		}
 	}
 	return nil
