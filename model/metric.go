@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -320,10 +321,10 @@ func IsValidLegacyMetricName(n string) bool {
 	return LegacyValidation.IsValidMetricName(n)
 }
 
-// EscapeMetricFamily escapes the given metric names and labels with the given
-// escaping scheme. Returns a new object that uses the same pointers to fields
-// when possible and creates new escaped versions so as not to mutate the
-// input.
+// EscapeMetricFamily escapes the given metric names and labels, including
+// exemplar labels, with the given escaping scheme. Returns a new object that
+// uses the same pointers to fields when possible and creates new escaped
+// versions so as not to mutate the input.
 func EscapeMetricFamily(v *dto.MetricFamily, scheme EscapingScheme) *dto.MetricFamily {
 	if v == nil {
 		return nil
@@ -381,6 +382,7 @@ func EscapeMetricFamily(v *dto.MetricFamily, scheme EscapingScheme) *dto.MetricF
 				Value: l.Value,
 			})
 		}
+		escapeExemplars(escaped, scheme)
 		out.Metric = append(out.Metric, escaped)
 	}
 	return out
@@ -395,7 +397,56 @@ func metricNeedsEscaping(m *dto.Metric) bool {
 			return true
 		}
 	}
+	return counterExemplarNeedsEscaping(m.Counter) || histogramExemplarsNeedEscaping(m.Histogram)
+}
+
+func exemplarNeedsEscaping(e *dto.Exemplar) bool {
+	for _, l := range e.GetLabel() {
+		if !IsValidLegacyMetricName(l.GetName()) {
+			return true
+		}
+	}
 	return false
+}
+
+func counterExemplarNeedsEscaping(c *dto.Counter) bool {
+	return exemplarNeedsEscaping(c.GetExemplar())
+}
+
+func histogramExemplarsNeedEscaping(h *dto.Histogram) bool {
+	for _, b := range h.GetBucket() {
+		if exemplarNeedsEscaping(b.GetExemplar()) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(h.GetExemplars(), exemplarNeedsEscaping)
+}
+
+// escapeExemplars escapes the exemplar label names of m. The counter or
+// histogram holding such exemplars is replaced by a copy so that the input of
+// EscapeMetricFamily is not mutated.
+func escapeExemplars(m *dto.Metric, scheme EscapingScheme) {
+	if counterExemplarNeedsEscaping(m.Counter) {
+		m.Counter = proto.Clone(m.Counter).(*dto.Counter)
+		escapeExemplarLabels(m.Counter.Exemplar, scheme)
+	}
+	if histogramExemplarsNeedEscaping(m.Histogram) {
+		m.Histogram = proto.Clone(m.Histogram).(*dto.Histogram)
+		for _, b := range m.Histogram.Bucket {
+			escapeExemplarLabels(b.GetExemplar(), scheme)
+		}
+		for _, e := range m.Histogram.Exemplars {
+			escapeExemplarLabels(e, scheme)
+		}
+	}
+}
+
+func escapeExemplarLabels(e *dto.Exemplar, scheme EscapingScheme) {
+	for _, l := range e.GetLabel() {
+		if !IsValidLegacyMetricName(l.GetName()) {
+			l.Name = proto.String(EscapeName(l.GetName(), scheme))
+		}
+	}
 }
 
 // EscapeName escapes the incoming name according to the provided escaping
