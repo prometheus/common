@@ -241,7 +241,7 @@ func MetricFamilyToOpenMetrics(out io.Writer, in *dto.MetricFamily, options ...E
 				metric.Counter.GetValue(), 0, false,
 				metric.Counter.Exemplar,
 			)
-			if toOM.withCreatedLines && metric.Counter.CreatedTimestamp != nil {
+			if err == nil && toOM.withCreatedLines && metric.Counter.CreatedTimestamp != nil {
 				createdTsBytesWritten, err = writeOpenMetricsCreated(w, compliantName, "_total", metric, "", 0, metric.Counter.GetCreatedTimestamp())
 				n += createdTsBytesWritten
 			}
@@ -299,7 +299,7 @@ func MetricFamilyToOpenMetrics(out io.Writer, in *dto.MetricFamily, options ...E
 				0, metric.Summary.GetSampleCount(), true,
 				nil,
 			)
-			if toOM.withCreatedLines && metric.Summary.CreatedTimestamp != nil {
+			if err == nil && toOM.withCreatedLines && metric.Summary.CreatedTimestamp != nil {
 				createdTsBytesWritten, err = writeOpenMetricsCreated(w, compliantName, "", metric, "", 0, metric.Summary.GetCreatedTimestamp())
 				n += createdTsBytesWritten
 			}
@@ -366,7 +366,7 @@ func MetricFamilyToOpenMetrics(out io.Writer, in *dto.MetricFamily, options ...E
 				0, metric.Histogram.GetSampleCount(), true,
 				nil,
 			)
-			if toOM.withCreatedLines && metric.Histogram.CreatedTimestamp != nil {
+			if err == nil && toOM.withCreatedLines && metric.Histogram.CreatedTimestamp != nil {
 				createdTsBytesWritten, err = writeOpenMetricsCreated(w, compliantName, "", metric, "", 0, metric.Histogram.GetCreatedTimestamp())
 				n += createdTsBytesWritten
 			}
