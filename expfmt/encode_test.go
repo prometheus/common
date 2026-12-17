@@ -245,6 +245,30 @@ func TestNegotiateAccept(t *testing.T) {
 		expectedFmt       string
 	}{
 		{
+			name:              "zero quality protobuf falls back to text",
+			acceptHeaderValue: "application/vnd.google.protobuf;proto=io.prometheus.client.MetricFamily;encoding=delimited;q=0",
+			acceptedFormats:   []Format{FmtProtoDelim, FmtText},
+			expectedFmt:       "text/plain; version=0.0.4; charset=utf-8; escaping=values",
+		},
+		{
+			name:              "zero quality OpenMetrics falls back to text",
+			acceptHeaderValue: "application/openmetrics-text;version=2.0.0;q=0",
+			acceptedFormats:   []Format{FmtOpenMetrics_2_0_0, FmtText},
+			expectedFmt:       "text/plain; version=0.0.4; charset=utf-8; escaping=values",
+		},
+		{
+			name:              "unsupported positive quality does not enable rejected format",
+			acceptHeaderValue: "application/json;q=1, application/openmetrics-text;version=1.0.0;q=0",
+			acceptedFormats:   []Format{FmtOpenMetrics_1_0_0, FmtText},
+			expectedFmt:       "text/plain; version=0.0.4; charset=utf-8; escaping=values",
+		},
+		{
+			name:              "small positive quality remains acceptable",
+			acceptHeaderValue: "application/openmetrics-text;version=1.0.0;q=0.001",
+			acceptedFormats:   []Format{FmtOpenMetrics_1_0_0, FmtText},
+			expectedFmt:       "application/openmetrics-text; version=1.0.0; charset=utf-8; escaping=values",
+		},
+		{
 			name:              "requested OM 2.0-rc, accepted OM 2.0-rc",
 			acceptHeaderValue: "application/openmetrics-text;version=2.0.0-rc",
 			acceptedFormats:   []Format{FmtOpenMetrics_2_0_0_rc, FmtText},

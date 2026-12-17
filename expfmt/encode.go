@@ -140,6 +140,9 @@ func NegotiateIncludingOpenMetrics(h http.Header) Format {
 func NegotiateAccept(h http.Header, accepted ...Format) Format {
 	escapingScheme := Format("; escaping=" + model.NameEscapingScheme.String())
 	for _, ac := range goautoneg.ParseAccept(h.Get(hdrAccept)) {
+		if ac.Q == 0 {
+			continue
+		}
 		for _, f := range accepted {
 			if matchFormat(ac, f) {
 				return f + escapingFor(ac, f)
