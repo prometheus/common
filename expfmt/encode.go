@@ -132,6 +132,8 @@ func NegotiateIncludingOpenMetrics(h http.Header) Format {
 
 // NegotiateAccept returns the Content-Type based on the given Accept header
 // and the list of accepted Formats provided by the caller, in order of preference.
+// Accept clauses with q=0 are ignored, not treated as exclusions: another clause
+// or the fallback may still select a format rejected by such a clause.
 // If no accepted format matches the Accept header, it falls back to the text
 // format if present in the accepted list, or the first accepted format (or FmtText
 // if accepted is empty).
