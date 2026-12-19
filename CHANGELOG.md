@@ -4,6 +4,34 @@
 
 ### What's Changed
 
+## v0.75.0 / 2026-12-19
+
+## What's Changed
+* expfmt: quote label names that contain colons by @krajorama in https://github.com/prometheus/common/pull/1045
+* model: add LabelSet.FingerprintForLabels by @ultrotter in https://github.com/prometheus/common/pull/1049
+* model: hash sorted names in place in LabelSet.FingerprintForLabels by @ultrotter in https://github.com/prometheus/common/pull/1053
+* chore: update MAINTAINERS.md by @prometheus-org-infra[bot] in https://github.com/prometheus/common/pull/1059
+* version: use computed revision in Slog by @amdadulbari in https://github.com/prometheus/common/pull/1066
+* ci: fix zizmor findings by @roidelapluie in https://github.com/prometheus/common/pull/1067
+* Synchronize common files from prometheus/prometheus by @prombot in https://github.com/prometheus/common/pull/1022
+* build(deps): bump github.com/golang-jwt/jwt/v5 from 5.3.1 to 5.4.0 by @dependabot[bot] in https://github.com/prometheus/common/pull/1070
+* build(deps): bump golang.org/x/net from 0.62.0 to 0.63.0 in the golang-org-x group across 1 directory by @dependabot[bot] in https://github.com/prometheus/common/pull/1069
+* build(deps): bump ossf/scorecard-action from 2.5.0 to 2.6.0 by @dependabot[bot] in https://github.com/prometheus/common/pull/1062
+* build(deps): bump actions/setup-go from 7.0.0 to 7.1.0 by @dependabot[bot] in https://github.com/prometheus/common/pull/1061
+* build(deps): bump the codeql group across 1 directory with 4 updates by @dependabot[bot] in https://github.com/prometheus/common/pull/1060
+* version: include build tags in Slog by @roidelapluie in https://github.com/prometheus/common/pull/1068
+* Synchronize common files from prometheus/prometheus by @prombot in https://github.com/prometheus/common/pull/1077
+* build(deps): bump golang.org/x/net from 0.63.0 to 0.65.0 in the golang-org-x group across 1 directory by @dependabot[bot] in https://github.com/prometheus/common/pull/1080
+* promslog: don't rename reserved keys inside groups by @vignesh2027 in https://github.com/prometheus/common/pull/1021
+
+## New Contributors
+* @ultrotter made their first contribution in https://github.com/prometheus/common/pull/1049
+* @prometheus-org-infra[bot] made their first contribution in https://github.com/prometheus/common/pull/1059
+* @amdadulbari made their first contribution in https://github.com/prometheus/common/pull/1066
+* @vignesh2027 made their first contribution in https://github.com/prometheus/common/pull/1021
+
+**Full Changelog**: https://github.com/prometheus/common/compare/v0.74.0...v0.75.0
+
 ## v0.74.0 / 2026-11-11
 
 ### What's Changed
