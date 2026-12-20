@@ -326,3 +326,30 @@ func BenchmarkNopLogger(b *testing.B) {
 		logger.Info("test", "key", value)
 	}
 }
+
+func TestUnmarshallLevelInStruct(t *testing.T) {
+	var cfg struct {
+		Level    *Level `yaml:"level"`
+		ValLevel Level  `yaml:"val_level"`
+	}
+	err := yaml.Unmarshal([]byte("level: debug\nval_level: warn\n"), &cfg)
+	require.NoError(t, err)
+	require.NotNil(t, cfg.Level)
+	require.Equal(t, "debug", cfg.Level.String())
+	require.Equal(t, slog.LevelDebug, cfg.Level.Level())
+	require.Equal(t, "warn", cfg.ValLevel.String())
+
+	var buf bytes.Buffer
+	logger := New(&Config{Level: cfg.Level, Writer: &buf})
+	logger.Debug("debug message")
+	require.Contains(t, buf.String(), "debug message")
+}
+
+func TestUnmarshallEmptyLevelInStruct(t *testing.T) {
+	var cfg struct {
+		Level Level `yaml:"level"`
+	}
+	err := yaml.Unmarshal([]byte("level: \"\"\n"), &cfg)
+	require.NoError(t, err)
+	require.Equal(t, "info", cfg.Level.String())
+}
