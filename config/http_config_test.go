@@ -2773,3 +2773,129 @@ func TestCloneRequest(t *testing.T) {
 		require.Nilf(t, r.Header, "the original request must not be modified")
 	})
 }
+
+func TestHTTPHeadersCrossHostRedirectStripsSecretsAndFiles(t *testing.T) {
+	dir := t.TempDir()
+	secretFile := filepath.Join(dir, "api-key")
+	require.NoError(t, os.WriteFile(secretFile, []byte("file-secret-value\n"), 0o600))
+
+	buildConfig := func() HTTPClientConfig {
+		return HTTPClientConfig{
+			FollowRedirects: true,
+			HTTPHeaders: &Headers{
+				Headers: map[string]Header{
+					"X-API-Key": {
+						Secrets: []Secret{"inline-secret-value"},
+					},
+					"X-File-Secret": {
+						Files: []string{secretFile},
+					},
+					"X-Public-Header": {
+						Values: []string{"public-value"},
+					},
+				},
+			},
+		}
+	}
+
+	t.Run("cross-host redirect strips secrets and files while keeping public values", func(t *testing.T) {
+		var thirdPartyAPIKey, thirdPartyFileSecret, thirdPartyPublic string
+		thirdParty := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			thirdPartyAPIKey = r.Header.Get("X-API-Key")
+			thirdPartyFileSecret = r.Header.Get("X-File-Secret")
+			thirdPartyPublic = r.Header.Get("X-Public-Header")
+			fmt.Fprint(w, ExpectedMessage)
+		}))
+		t.Cleanup(thirdParty.Close)
+
+		tpPort := thirdParty.Listener.Addr().(*net.TCPAddr).Port
+		thirdPartyLocalhostURL := fmt.Sprintf("http://localhost:%d/target", tpPort)
+
+		var originAPIKey, originFileSecret, originPublic string
+		origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			originAPIKey = r.Header.Get("X-API-Key")
+			originFileSecret = r.Header.Get("X-File-Secret")
+			originPublic = r.Header.Get("X-Public-Header")
+			http.Redirect(w, r, thirdPartyLocalhostURL, http.StatusFound)
+		}))
+		t.Cleanup(origin.Close)
+
+		client, err := NewClientFromConfig(buildConfig(), "test")
+		require.NoError(t, err)
+
+		resp, err := client.Get(origin.URL)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		_, err = io.ReadAll(resp.Body)
+		require.NoError(t, err)
+
+		require.Equal(t, "inline-secret-value", originAPIKey)
+		require.Equal(t, "file-secret-value", originFileSecret)
+		require.Equal(t, "public-value", originPublic)
+
+		require.Emptyf(t, thirdPartyAPIKey, "secret http_headers must not be sent on cross-host redirects")
+		require.Emptyf(t, thirdPartyFileSecret, "file http_headers must not be sent on cross-host redirects")
+		require.Equalf(t, "public-value", thirdPartyPublic, "non-secret values should remain present")
+	})
+
+	t.Run("same-host redirect keeps secrets and files", func(t *testing.T) {
+		var sameHostAPIKey, sameHostFileSecret string
+		mux := http.NewServeMux()
+		mux.HandleFunc("/start", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/end", http.StatusFound)
+		})
+		mux.HandleFunc("/end", func(w http.ResponseWriter, r *http.Request) {
+			sameHostAPIKey = r.Header.Get("X-API-Key")
+			sameHostFileSecret = r.Header.Get("X-File-Secret")
+			fmt.Fprint(w, ExpectedMessage)
+		})
+		srv := httptest.NewServer(mux)
+		t.Cleanup(srv.Close)
+
+		client, err := NewClientFromConfig(buildConfig(), "test")
+		require.NoError(t, err)
+
+		resp, err := client.Get(srv.URL + "/start")
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		_, err = io.ReadAll(resp.Body)
+		require.NoError(t, err)
+
+		require.Equal(t, "inline-secret-value", sameHostAPIKey)
+		require.Equal(t, "file-secret-value", sameHostFileSecret)
+	})
+
+	t.Run("redirect back to original host keeps secret headers stripped", func(t *testing.T) {
+		var finalAPIKey, finalFileSecret string
+		final := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			finalAPIKey = r.Header.Get("X-API-Key")
+			finalFileSecret = r.Header.Get("X-File-Secret")
+			fmt.Fprint(w, ExpectedMessage)
+		}))
+		t.Cleanup(final.Close)
+
+		middle := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, final.URL, http.StatusFound)
+		}))
+		t.Cleanup(middle.Close)
+		middlePort := middle.Listener.Addr().(*net.TCPAddr).Port
+		middleLocalhostURL := fmt.Sprintf("http://localhost:%d", middlePort)
+
+		origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, middleLocalhostURL, http.StatusFound)
+		}))
+		t.Cleanup(origin.Close)
+
+		client, err := NewClientFromConfig(buildConfig(), "test")
+		require.NoError(t, err)
+
+		resp, err := client.Get(origin.URL)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		_, err = io.ReadAll(resp.Body)
+		require.NoError(t, err)
+
+		require.Empty(t, finalAPIKey)
+		require.Empty(t, finalFileSecret)
+	})
+}
