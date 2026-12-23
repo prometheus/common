@@ -79,7 +79,12 @@ func (s SamplePair) MarshalJSON() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return fmt.Appendf(nil, "[%s,%s]", t, v), nil
+	buf := make([]byte, 0, len(t)+len(v)+3)
+	buf = append(buf, '[')
+	buf = append(buf, t...)
+	buf = append(buf, ',')
+	buf = append(buf, v...)
+	return append(buf, ']'), nil
 }
 
 // UnmarshalJSON implements json.Unmarshaler.
