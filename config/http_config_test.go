@@ -2773,3 +2773,45 @@ func TestCloneRequest(t *testing.T) {
 		require.Nilf(t, r.Header, "the original request must not be modified")
 	})
 }
+
+func TestOAuth2EndpointParamsRedactedOnMarshal(t *testing.T) {
+	cfg := OAuth2{
+		ClientID:     "client",
+		ClientSecret: "super-secret",
+		TokenURL:     "https://example.com/token",
+		EndpointParams: map[string]string{
+			"grant_type": "password",
+			"username":   "alice",
+			"password":   "s3cret",
+			"PASSWORD":   "also-secret",
+		},
+	}
+
+	out, err := yaml.Marshal(cfg)
+	require.NoError(t, err)
+	require.NotContains(t, string(out), "s3cret")
+	require.NotContains(t, string(out), "also-secret")
+	require.NotContains(t, string(out), "super-secret")
+	require.Contains(t, string(out), "grant_type: password")
+	require.Contains(t, string(out), "username: alice")
+	require.Contains(t, string(out), "password: <secret>")
+	require.Contains(t, string(out), "PASSWORD: <secret>")
+
+	js, err := json.Marshal(cfg)
+	require.NoError(t, err)
+	require.NotContains(t, string(js), "s3cret")
+	var decoded map[string]any
+	require.NoError(t, json.Unmarshal(js, &decoded))
+	params := decoded["endpoint_params"].(map[string]any)
+	require.Equal(t, "<secret>", params["password"])
+	require.Equal(t, "alice", params["username"])
+
+	prev := MarshalSecretValue
+	MarshalSecretValue = true
+	t.Cleanup(func() { MarshalSecretValue = prev })
+
+	out, err = yaml.Marshal(cfg)
+	require.NoError(t, err)
+	require.Contains(t, string(out), "s3cret")
+	require.Contains(t, string(out), "super-secret")
+}
