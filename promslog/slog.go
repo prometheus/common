@@ -67,6 +67,11 @@ func (l *Level) UnmarshalYAML(unmarshal func(any) error) error {
 	if err := unmarshal((*plain)(&s)); err != nil {
 		return err
 	}
+	if l.lvl == nil {
+		// A Level decoded into a struct field is zero-valued rather
+		// than created by NewLevel, so it has no LevelVar yet.
+		l.lvl = &slog.LevelVar{}
+	}
 	if s == "" {
 		return nil
 	}
