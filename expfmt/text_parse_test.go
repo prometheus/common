@@ -16,6 +16,7 @@ package expfmt
 import (
 	"errors"
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -998,6 +999,54 @@ func BenchmarkTextParse(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		testTextParse(b)
 	}
+}
+
+func TestTextParserLabelNamesResetBetweenMetrics(t *testing.T) {
+	input := "foo{a=\"1\",b=\"2\"} 1\nbar{a=\"1\",b=\"2\"} 2\n"
+
+	parser := NewTextParser(model.UTF8Validation)
+	families, err := parser.TextToMetricFamilies(strings.NewReader(input))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(families) != 2 {
+		t.Fatalf("expected 2 metric families, got %d", len(families))
+	}
+}
+
+func BenchmarkTextParseManyLabels(b *testing.B) {
+	for _, count := range []int{1, 16, 40} {
+		input := sampleWithLabels(count)
+
+		b.Run(strconv.Itoa(count)+"_labels", func(b *testing.B) {
+			b.ReportAllocs()
+
+			for b.Loop() {
+				parser := NewTextParser(model.UTF8Validation)
+				if _, err := parser.TextToMetricFamilies(strings.NewReader(input)); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func sampleWithLabels(count int) string {
+	var sample strings.Builder
+
+	sample.WriteString("foo{")
+	for i := range count {
+		if i > 0 {
+			sample.WriteByte(',')
+		}
+		sample.WriteString("label_")
+		sample.WriteString(strconv.Itoa(i))
+		sample.WriteString(`="value"`)
+	}
+	sample.WriteString("} 1\n")
+
+	return sample.String()
 }
 
 func testTextParseError(t testing.TB) {
