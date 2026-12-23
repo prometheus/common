@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	dto "github.com/prometheus/client_model/go"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/prometheus/common/model"
@@ -1448,4 +1449,31 @@ type errReader struct {
 
 func (r *errReader) Read([]byte) (int, error) {
 	return 0, r.err
+}
+
+// Samples that belong to an existing histogram leave behind an unused metric.
+// Its labels must not show up on the metric that is parsed next.
+func TestTextParserDoesNotLeakLabels(t *testing.T) {
+	in := `# TYPE h histogram
+h_bucket{a="1",le="1"} 1
+h_bucket{a="1",le="+Inf"} 3
+# TYPE g gauge
+g 1
+# TYPE s summary
+s{b="1",quantile="0.5"} 1
+s_sum{b="1"} 2
+s_count 3
+`
+	p := NewTextParser(model.UTF8Validation)
+	// Parse twice to cover a reused parser.
+	for range 2 {
+		mfs, err := p.TextToMetricFamilies(strings.NewReader(in))
+		require.NoError(t, err)
+		require.Len(t, mfs["h"].GetMetric(), 1)
+		require.Len(t, mfs["h"].GetMetric()[0].GetLabel(), 1)
+		require.Nil(t, mfs["g"].GetMetric()[0].GetLabel())
+		require.Len(t, mfs["s"].GetMetric(), 2)
+		require.Len(t, mfs["s"].GetMetric()[0].GetLabel(), 1)
+		require.Nil(t, mfs["s"].GetMetric()[1].GetLabel())
+	}
 }
