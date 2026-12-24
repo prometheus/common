@@ -228,8 +228,11 @@ func emitOpenMetricsFamily(st *openMetricsFamilyState, v *dto.MetricFamily, line
 		}
 		name = proto.String(st.mf.GetName() + "_total")
 	}
-	for _, m := range st.histograms {
-		normalizeHistogram(m.GetHistogram())
+	if st.histograms != nil {
+		// The lookup only retains the latest point for each label set.
+		for _, m := range st.mf.Metric {
+			normalizeHistogram(m.GetHistogram())
+		}
 	}
 	v.Name = name
 	v.Help = st.mf.Help
@@ -743,7 +746,7 @@ func (p *openMetricsParser) handleSample(input []byte, node *goabnf.ParseTree) e
 		}
 		sig := model.LabelsToSignature(p.scratchLbl)
 		m := st.summaries[sig]
-		if m == nil {
+		if m == nil || startsNewPoint(m, tsMs) {
 			m = &dto.Metric{
 				Label:   labelPairs,
 				Summary: &dto.Summary{},
@@ -751,7 +754,7 @@ func (p *openMetricsParser) handleSample(input []byte, node *goabnf.ParseTree) e
 			st.summaries[sig] = m
 			st.mf.Metric = append(st.mf.Metric, m)
 		}
-		if role != roleCreated && tsMs != nil {
+		if tsMs != nil {
 			m.TimestampMs = tsMs
 		}
 		switch role {
@@ -790,7 +793,7 @@ func (p *openMetricsParser) handleSample(input []byte, node *goabnf.ParseTree) e
 		}
 		sig := model.LabelsToSignature(p.scratchLbl)
 		m := st.histograms[sig]
-		if m == nil {
+		if m == nil || startsNewPoint(m, tsMs) {
 			m = &dto.Metric{
 				Label:     labelPairs,
 				Histogram: &dto.Histogram{},
@@ -798,7 +801,7 @@ func (p *openMetricsParser) handleSample(input []byte, node *goabnf.ParseTree) e
 			st.histograms[sig] = m
 			st.mf.Metric = append(st.mf.Metric, m)
 		}
-		if role != roleCreated && tsMs != nil {
+		if tsMs != nil {
 			m.TimestampMs = tsMs
 		}
 		switch role {
@@ -852,6 +855,13 @@ func (p *openMetricsParser) handleSample(input []byte, node *goabnf.ParseTree) e
 	}
 
 	return nil
+}
+
+// MetricPoints cannot be interleaved in OpenMetrics 1.0. A change in the
+// sample timestamp starts a new point for the same label set. An untimestamped
+// _created line can accompany timestamped samples in either order.
+func startsNewPoint(m *dto.Metric, tsMs *int64) bool {
+	return m.TimestampMs != nil && tsMs != nil && *m.TimestampMs != *tsMs
 }
 
 func (p *openMetricsParser) parseExemplar(input []byte, node *goabnf.ParseTree, isOM1 bool) (*dto.Exemplar, error) {
