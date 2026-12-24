@@ -896,3 +896,66 @@ func TestOpenMetricsCreateError(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenMetricsProtoTimestamps(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ts   *timestamppb.Timestamp
+		want string
+	}{
+		{"nanoseconds", &timestamppb.Timestamp{Seconds: 1700000000, Nanos: 123456789}, "1700000000.123456789"},
+		{"before epoch", &timestamppb.Timestamp{Seconds: -1, Nanos: 999999999}, "-0.000000001"},
+		{"whole seconds", &timestamppb.Timestamp{Seconds: 42}, "42.0"},
+		{"earliest", &timestamppb.Timestamp{Seconds: -62135596800}, "-62135596800.0"},
+		{"latest", &timestamppb.Timestamp{Seconds: 253402300799, Nanos: 999999999}, "253402300799.999999999"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mf := &dto.MetricFamily{
+				Name: proto.String("requests_total"),
+				Type: dto.MetricType_COUNTER.Enum(),
+				Metric: []*dto.Metric{{Counter: &dto.Counter{
+					Value:            proto.Float64(2),
+					CreatedTimestamp: tc.ts,
+					Exemplar: &dto.Exemplar{
+						Label:     []*dto.LabelPair{{Name: proto.String("trace_id"), Value: proto.String("abc")}},
+						Value:     proto.Float64(1),
+						Timestamp: tc.ts,
+					},
+				}}},
+			}
+			var buf bytes.Buffer
+			n, err := MetricFamilyToOpenMetrics(&buf, mf, WithCreatedLines())
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "# TYPE requests counter\n" +
+				"requests_total 2.0 # {trace_id=\"abc\"} 1.0 " + tc.want + "\n" +
+				"requests_created " + tc.want + "\n"
+			if buf.String() != want || n != len(want) {
+				t.Errorf("got %q (%d bytes), want %q (%d bytes)", buf.String(), n, want, len(want))
+			}
+			fams := decodeAllOpenMetrics(t, buf.String()+"# EOF\n", FmtOpenMetrics_1_0_0)
+			got := fams["requests_total"].GetMetric()[0].GetCounter()
+			assertProtoEqual(t, tc.ts, got.GetCreatedTimestamp())
+			assertProtoEqual(t, tc.ts, got.GetExemplar().GetTimestamp())
+		})
+	}
+}
+
+func TestOpenMetricsInvalidCreatedTimestamp(t *testing.T) {
+	mf := &dto.MetricFamily{
+		Name: proto.String("requests_total"),
+		Type: dto.MetricType_COUNTER.Enum(),
+		Metric: []*dto.Metric{{Counter: &dto.Counter{
+			Value:            proto.Float64(2),
+			CreatedTimestamp: &timestamppb.Timestamp{Nanos: 1_000_000_000},
+		}}},
+	}
+	var buf bytes.Buffer
+	if _, err := MetricFamilyToOpenMetrics(&buf, mf); err != nil {
+		t.Fatalf("unused created timestamp: %v", err)
+	}
+	if _, err := MetricFamilyToOpenMetrics(&buf, mf, WithCreatedLines()); err == nil {
+		t.Fatal("expected an error for an invalid created timestamp")
+	}
+}
