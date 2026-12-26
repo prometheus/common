@@ -86,8 +86,16 @@ func (t Time) Add(d time.Duration) Time {
 	return t + Time(d/minimumTick)
 }
 
-// Sub returns the Duration t - o.
+// Sub returns the duration t - o, clamped to the range of time.Duration.
 func (t Time) Sub(o Time) time.Duration {
+	// Use unsigned differences because Latest - Earliest overflows int64.
+	const maxTicks = math.MaxInt64 / uint64(nanosPerTick)
+	if t > o && uint64(t)-uint64(o) > maxTicks {
+		return math.MaxInt64
+	}
+	if t < o && uint64(o)-uint64(t) > maxTicks {
+		return math.MinInt64
+	}
 	return time.Duration(t-o) * minimumTick
 }
 
