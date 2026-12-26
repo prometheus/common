@@ -15,6 +15,7 @@ package model
 
 import (
 	"encoding/json"
+	"math"
 	"strconv"
 	"testing"
 	"time"
@@ -65,6 +66,24 @@ func TestDuration(t *testing.T) {
 	earlier := ts.Add(-duration)
 	delta := ts.Sub(earlier)
 	require.Equalf(t, delta, duration, "Expected %s to be equal to %s", delta, duration)
+}
+
+func TestTimeSub(t *testing.T) {
+	maxMillis := Time(time.Duration(math.MaxInt64).Milliseconds())
+	for _, tc := range []struct{ a, b Time }{
+		{Earliest, Latest},
+		{Latest, Earliest},
+		{Earliest, Earliest + 1},
+		{Latest, Latest},
+		{maxMillis, 0},
+		{0, maxMillis},
+		{maxMillis + 1, 0},
+		{0, maxMillis + 1},
+	} {
+		if got, want := tc.a.Sub(tc.b), tc.a.Time().Sub(tc.b.Time()); got != want {
+			t.Errorf("Time(%d).Sub(%d) = %v, want %v", tc.a, tc.b, got, want)
+		}
+	}
 }
 
 func TestDurationConstants(t *testing.T) {
