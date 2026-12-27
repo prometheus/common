@@ -418,7 +418,7 @@ func TestMetricClone(t *testing.T) {
 func BenchmarkMetricString(b *testing.B) {
 	for _, n := range []int{0, 1, 5, 16} {
 		m := Metric{MetricNameLabel: "http_requests_total"}
-		for i := 0; i < n; i++ {
+		for i := range n {
 			m[LabelName(fmt.Sprintf("label%d", i))] = "example.com:9090"
 		}
 		b.Run(fmt.Sprintf("labels=%d", n), func(b *testing.B) {
