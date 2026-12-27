@@ -292,18 +292,15 @@ func ParseDurationAllowNegative(s string) (Duration, error) {
 }
 
 func (d Duration) String() string {
-	var (
-		ms   = int64(time.Duration(d) / time.Millisecond)
-		r    = ""
-		sign = ""
-	)
-
+	ms := int64(time.Duration(d) / time.Millisecond)
 	if ms == 0 {
 		return "0s"
 	}
 
+	buf := make([]byte, 0, 32)
 	if ms < 0 {
-		sign, ms = "-", -ms
+		buf = append(buf, '-')
+		ms = -ms
 	}
 
 	f := func(unit string, mult int64, exact bool) {
@@ -311,7 +308,8 @@ func (d Duration) String() string {
 			return
 		}
 		if v := ms / mult; v > 0 {
-			r += fmt.Sprintf("%d%s", v, unit)
+			buf = strconv.AppendInt(buf, v, 10)
+			buf = append(buf, unit...)
 			ms -= v * mult
 		}
 	}
@@ -327,7 +325,7 @@ func (d Duration) String() string {
 	f("s", 1000, false)
 	f("ms", 1, false)
 
-	return sign + r
+	return string(buf)
 }
 
 // MarshalJSON implements the json.Marshaler interface.

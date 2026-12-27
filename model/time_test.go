@@ -502,3 +502,14 @@ func BenchmarkUnmarshalTime(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkDurationString(b *testing.B) {
+	for _, d := range []Duration{0, 15 * Second, 2 * Week, -(Day + 2*Hour + 3*Minute + 4*Second + 5*Millisecond)} {
+		b.Run(d.String(), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = d.String()
+			}
+		})
+	}
+}
