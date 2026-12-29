@@ -77,7 +77,7 @@ var (
 // This method fulfills the type 'prometheus.encoder'.
 func MetricFamilyToText(out io.Writer, in *dto.MetricFamily) (written int, err error) {
 	// Fail-fast checks.
-	if len(in.Metric) == 0 {
+	if len(in.GetMetric()) == 0 {
 		return 0, fmt.Errorf("MetricFamily has no metrics: %s", in)
 	}
 	name := in.GetName()
