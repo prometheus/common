@@ -130,7 +130,7 @@ func TestReplaceAttrNonDurationAllocations(t *testing.T) {
 			for _, attr := range []slog.Attr{slog.String("name", "example"), slog.Int("count", 1000)} {
 				var got slog.Attr
 				allocs := testing.AllocsPerRun(100, func() { got = replaceAttr(nil, attr) })
-				require.True(t, got.Equal(attr), "attribute changed: got %v, want %v", got, attr)
+				require.Truef(t, got.Equal(attr), "attribute changed: got %v, want %v", got, attr)
 				if allocs != 0 {
 					t.Errorf("replacing %s: got %g allocations per call, want 0", attr.Key, allocs)
 				}
