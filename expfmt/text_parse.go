@@ -61,6 +61,7 @@ type TextParser struct {
 	currentToken         bytes.Buffer  // Re-used each time a token has to be gathered from multiple bytes.
 	currentMF            *dto.MetricFamily
 	currentMetric        *dto.Metric
+	spareMetric          *dto.Metric // Reused for duplicate summary/histogram samples.
 	currentLabelPair     *dto.LabelPair
 	currentLabelPairs    []*dto.LabelPair // Temporarily stores label pairs while parsing a metric line.
 
@@ -301,7 +302,7 @@ func (p *TextParser) readingMetricName() stateFn {
 	if p.currentMF.Type == nil {
 		p.currentMF.Type = dto.MetricType_UNTYPED.Enum()
 	}
-	p.currentMetric = &dto.Metric{}
+	p.currentMetric = p.newMetric()
 	// Do not append the newly created currentMetric to
 	// currentMF.Metric right now. First wait if this is a summary,
 	// and the metric exists already, which we can only know after
@@ -322,7 +323,10 @@ func (p *TextParser) readingLabels() stateFn {
 	if p.currentMF.GetType() == dto.MetricType_SUMMARY ||
 		p.currentMF.GetType() == dto.MetricType_HISTOGRAM ||
 		p.currentMF.GetType() == dto.MetricType_GAUGE_HISTOGRAM {
-		p.currentLabels = map[string]string{}
+		if p.currentLabels == nil {
+			p.currentLabels = make(map[string]string)
+		}
+		clear(p.currentLabels)
 		p.currentLabels[string(model.MetricNameLabel)] = p.currentMF.GetName()
 		p.currentQuantile = math.NaN()
 		p.currentBucket = math.NaN()
@@ -381,7 +385,7 @@ func (p *TextParser) startLabelName() stateFn {
 				if p.currentMF.Type == nil {
 					p.currentMF.Type = dto.MetricType_UNTYPED.Enum()
 				}
-				p.currentMetric = &dto.Metric{}
+				p.currentMetric = p.newMetric()
 				p.currentMetricInsideBracesIsPresent = true
 				return p.startLabelName
 			case '}':
@@ -393,7 +397,7 @@ func (p *TextParser) startLabelName() stateFn {
 				if p.currentMF.Type == nil {
 					p.currentMF.Type = dto.MetricType_UNTYPED.Enum()
 				}
-				p.currentMetric = &dto.Metric{}
+				p.currentMetric = p.newMetric()
 				p.currentMetric.Label = append(p.currentMetric.Label, p.currentLabelPairs...)
 				p.currentLabelPairs = nil
 				if p.skipBlankTab(); p.err != nil {
@@ -522,6 +526,7 @@ func (p *TextParser) readingValue() stateFn {
 	case dto.MetricType_SUMMARY:
 		signature := model.LabelsToSignature(p.currentLabels)
 		if summary := p.summaries[signature]; summary != nil {
+			p.spareMetric = p.currentMetric
 			p.currentMetric = summary
 		} else {
 			p.summaries[signature] = p.currentMetric
@@ -530,6 +535,7 @@ func (p *TextParser) readingValue() stateFn {
 	case dto.MetricType_HISTOGRAM, dto.MetricType_GAUGE_HISTOGRAM:
 		signature := model.LabelsToSignature(p.currentLabels)
 		if histogram := p.histograms[signature]; histogram != nil {
+			p.spareMetric = p.currentMetric
 			p.currentMetric = histogram
 		} else {
 			p.histograms[signature] = p.currentMetric
@@ -898,6 +904,18 @@ func (p *TextParser) readTokenAsLabelValue() {
 			p.currentToken.WriteByte(p.currentByte)
 		}
 	}
+}
+
+// newMetric returns a zeroed Metric, reusing the one discarded for a duplicate
+// summary or histogram sample if available.
+func (p *TextParser) newMetric() *dto.Metric {
+	if p.spareMetric == nil {
+		return &dto.Metric{}
+	}
+	m := p.spareMetric
+	p.spareMetric = nil
+	m.Label = nil
+	return m
 }
 
 func (p *TextParser) setOrCreateCurrentMF() {
