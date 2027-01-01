@@ -2174,6 +2174,38 @@ endpoint_params:
 	require.Equalf(t, "Bearer 12345", authorization, "Expected authorization header to be 'Bearer', got '%s'", authorization)
 }
 
+func TestLoadHTTPConfigFileResolvesOAuth2JWTKeyFile(t *testing.T) {
+	ts := newTestOAuthServer(t, func(t testing.TB, auth string) {
+		t.Helper()
+		require.Lenf(t, strings.Split(auth, "."), 3, "Expected a JWT with 3 parts, got %q", auth)
+	})
+	defer ts.close()
+
+	key, err := os.ReadFile(ClientKeyNoPassPath)
+	require.NoError(t, err)
+
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "jwt.key"), key, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "http.yml"), fmt.Appendf(nil, `oauth2:
+  grant_type: urn:ietf:params:oauth:grant-type:jwt-bearer
+  client_id: 1
+  client_certificate_key_file: jwt.key
+  token_url: %s
+`, ts.tokenURL()), 0o600))
+
+	cfg, _, err := LoadHTTPConfigFile(filepath.Join(dir, "http.yml"))
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join(dir, "jwt.key"), cfg.OAuth2.ClientCertificateKeyFile)
+
+	client, err := NewClientFromConfig(*cfg, "test")
+	require.NoError(t, err)
+
+	resp, err := client.Get(ts.url())
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	require.Equal(t, "Bearer 12345", resp.Request.Header.Get("Authorization"))
+}
+
 func TestMarshalURL(t *testing.T) {
 	urlp, err := url.Parse("http://example.com/")
 	require.NoError(t, err)
