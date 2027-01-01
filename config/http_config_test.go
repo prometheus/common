@@ -662,6 +662,27 @@ func TestCustomIdleConnTimeout(t *testing.T) {
 	require.Equalf(t, transport.IdleConnTimeout, timeout, "Unexpected idle connection timeout: %+v", timeout)
 }
 
+func TestTLSHandshakeTimeout(t *testing.T) {
+	cfg := HTTPClientConfig{}
+
+	// The default TLS handshake timeout is kept unless overridden.
+	rt, err := NewRoundTripperFromConfig(cfg, "test")
+	require.NoErrorf(t, err, "Can't create a round-tripper from this config: %+v", cfg)
+
+	transport, ok := rt.(*http.Transport)
+	require.Truef(t, ok, "Unexpected transport: %+v", transport)
+	require.Equalf(t, 10*time.Second, transport.TLSHandshakeTimeout, "Unexpected default TLS handshake timeout: %+v", transport.TLSHandshakeTimeout)
+
+	// The TLS handshake timeout can be overridden.
+	timeout := 42 * time.Second
+	rt, err = NewRoundTripperFromConfig(cfg, "test", WithTLSHandshakeTimeout(timeout))
+	require.NoErrorf(t, err, "Can't create a round-tripper from this config: %+v", cfg)
+
+	transport, ok = rt.(*http.Transport)
+	require.Truef(t, ok, "Unexpected transport: %+v", transport)
+	require.Equalf(t, timeout, transport.TLSHandshakeTimeout, "Unexpected TLS handshake timeout: %+v", transport.TLSHandshakeTimeout)
+}
+
 func TestMissingBearerAuthFile(t *testing.T) {
 	cfg := HTTPClientConfig{
 		BearerTokenFile: MissingBearerTokenFile,
