@@ -415,6 +415,20 @@ func TestMetricClone(t *testing.T) {
 	}
 }
 
+func BenchmarkMetricString(b *testing.B) {
+	for _, n := range []int{0, 1, 5, 16} {
+		m := Metric{MetricNameLabel: "http_requests_total"}
+		for i := range n {
+			m[LabelName(fmt.Sprintf("label%d", i))] = "example.com:9090"
+		}
+		b.Run(fmt.Sprintf("labels=%d", n), func(b *testing.B) {
+			for b.Loop() {
+				_ = m.String()
+			}
+		})
+	}
+}
+
 func TestMetricToString(t *testing.T) {
 	scenarios := []struct {
 		name     string
@@ -438,6 +452,11 @@ func TestMetricToString(t *testing.T) {
 				"manufacturer": "westinghouse",
 			},
 			expected: `electro{manufacturer="westinghouse", occupation="robot"}`,
+		},
+		{
+			name:     "sorted formatted labels with escaped values",
+			input:    Metric{"a": "雪\n\"", "a0": "\xff"},
+			expected: `{a0="\xff", a="雪\n\""}`,
 		},
 		{
 			name: "empty metric with __name__ label",

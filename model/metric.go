@@ -269,23 +269,26 @@ func (m Metric) String() string {
 	if !hasName {
 		numLabels = len(m)
 	}
-	labelStrings := make([]string, 0, numLabels)
-	for label, value := range m {
-		if label != MetricNameLabel {
-			labelStrings = append(labelStrings, fmt.Sprintf("%s=%q", label, value))
-		}
-	}
-
-	switch numLabels {
-	case 0:
+	if numLabels == 0 {
 		if hasName {
 			return string(metricName)
 		}
 		return "{}"
-	default:
-		sort.Strings(labelStrings)
-		return fmt.Sprintf("%s{%s}", metricName, strings.Join(labelStrings, ", "))
 	}
+
+	labelStrings := make([]string, 0, numLabels)
+	buf := make([]byte, 0, 128)
+	for label, value := range m {
+		if label != MetricNameLabel {
+			buf = append(buf[:0], label...)
+			buf = append(buf, '=')
+			buf = strconv.AppendQuote(buf, string(value))
+			labelStrings = append(labelStrings, string(buf))
+		}
+	}
+
+	sort.Strings(labelStrings)
+	return string(metricName) + "{" + strings.Join(labelStrings, ", ") + "}"
 }
 
 // Fingerprint returns a Metric's Fingerprint.
