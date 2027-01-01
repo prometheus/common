@@ -38,6 +38,8 @@ import (
 	"golang.org/x/net/http/httpproxy"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
+
+	"github.com/prometheus/common/config/internal/secretvalue"
 )
 
 const (
@@ -285,6 +287,16 @@ func (o *OAuth2) UnmarshalYAML(unmarshal func(any) error) error {
 	return o.Validate()
 }
 
+// MarshalYAML implements the yaml.Marshaler interface.
+// Sensitive endpoint_params values (for example password grant credentials)
+// are redacted unless MarshalSecretValue is set.
+func (o OAuth2) MarshalYAML() (any, error) {
+	type plain OAuth2
+	out := plain(o)
+	out.EndpointParams = redactOAuth2EndpointParams(out.EndpointParams)
+	return out, nil
+}
+
 // UnmarshalJSON implements the json.Marshaler interface for URL.
 func (o *OAuth2) UnmarshalJSON(data []byte) error {
 	type plain OAuth2
@@ -292,6 +304,38 @@ func (o *OAuth2) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	return o.Validate()
+}
+
+// MarshalJSON implements the json.Marshaler interface.
+func (o OAuth2) MarshalJSON() ([]byte, error) {
+	type plain OAuth2
+	out := plain(o)
+	out.EndpointParams = redactOAuth2EndpointParams(out.EndpointParams)
+	return json.Marshal(out)
+}
+
+// sensitiveOAuth2EndpointParams are keys commonly used for secrets in
+// endpoint_params (for example the Resource Owner Password Credentials grant).
+var sensitiveOAuth2EndpointParams = map[string]struct{}{
+	"password":         {},
+	"client_secret":    {},
+	"refresh_token":    {},
+	"client_assertion": {},
+}
+
+func redactOAuth2EndpointParams(params map[string]string) map[string]string {
+	if len(params) == 0 || *secretvalue.Marshal {
+		return params
+	}
+	out := make(map[string]string, len(params))
+	for k, v := range params {
+		if _, ok := sensitiveOAuth2EndpointParams[strings.ToLower(k)]; ok && v != "" {
+			out[k] = "<secret>"
+			continue
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // SetDirectory joins any relative file paths with dir.
