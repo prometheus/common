@@ -37,6 +37,77 @@ func TestReservedHeaders(t *testing.T) {
 	}
 }
 
+func TestValidateHeaders(t *testing.T) {
+	cases := []struct {
+		name    string
+		headers map[string]string
+		errMsg  string
+	}{
+		{
+			name:    "nil headers",
+			headers: nil,
+		},
+		{
+			name:    "empty headers",
+			headers: map[string]string{},
+		},
+		{
+			name: "custom headers",
+			headers: map[string]string{
+				"X-Scope-OrgID": "tenant-a",
+				"X-Custom":      "value",
+			},
+		},
+		{
+			name: "reserved header canonical",
+			headers: map[string]string{
+				"Content-Type": "application/json",
+			},
+			errMsg: `setting header "Content-Type" is not allowed`,
+		},
+		{
+			name: "reserved header lowercase",
+			headers: map[string]string{
+				"x-prometheus-remote-write-version": "0.1.0",
+			},
+			errMsg: `setting header "X-Prometheus-Remote-Write-Version" is not allowed`,
+		},
+		{
+			name: "authorization header",
+			headers: map[string]string{
+				"authorization": "Bearer token",
+			},
+			errMsg: `setting header "Authorization" is not allowed`,
+		},
+		{
+			name: "scrape timeout header",
+			headers: map[string]string{
+				"X-Prometheus-Scrape-Timeout-Seconds": "10",
+			},
+			errMsg: `setting header "X-Prometheus-Scrape-Timeout-Seconds" is not allowed`,
+		},
+		{
+			name: "multiple reserved headers returns deterministic error",
+			headers: map[string]string{
+				"User-Agent": "custom",
+				"Host":       "example.com",
+			},
+			errMsg: `setting header "Host" is not allowed`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateHeaders(tc.headers)
+			if tc.errMsg == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tc.errMsg)
+			}
+		})
+	}
+}
+
 func TestHeadersRoundTripperSameHost(t *testing.T) {
 	// All headers, including sensitive ones, must be forwarded on same-host requests.
 	for _, header := range []string{"Cookie", "X-Custom-Header"} {
