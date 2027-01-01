@@ -312,6 +312,9 @@ func TestDuration_UnmarshalText(t *testing.T) {
 		}, {
 			in:  "10y",
 			out: 10 * 365 * 24 * time.Hour,
+		}, {
+			in:  "-1h30m",
+			out: -90 * time.Minute,
 		},
 	}
 
@@ -401,6 +404,9 @@ func TestDuration_UnmarshalJSON(t *testing.T) {
 		{
 			in:  `"289y"`,
 			out: 289 * 365 * 24 * time.Hour,
+		}, {
+			in:  `"-1h30m"`,
+			out: -90 * time.Minute,
 		},
 	}
 

@@ -341,7 +341,10 @@ func (d *Duration) UnmarshalJSON(bytes []byte) error {
 	if err := json.Unmarshal(bytes, &s); err != nil {
 		return err
 	}
-	dur, err := ParseDuration(s)
+	// MarshalJSON emits negative durations via String, so accept them here
+	// to keep the round trip lossless. YAML and flag parsing keep rejecting
+	// negative values via ParseDuration.
+	dur, err := ParseDurationAllowNegative(s)
 	if err != nil {
 		return err
 	}
@@ -357,7 +360,9 @@ func (d *Duration) MarshalText() ([]byte, error) {
 // UnmarshalText implements the encoding.TextUnmarshaler interface.
 func (d *Duration) UnmarshalText(text []byte) error {
 	var err error
-	*d, err = ParseDuration(string(text))
+	// MarshalText emits negative durations via String, so accept them here
+	// to keep the round trip lossless.
+	*d, err = ParseDurationAllowNegative(string(text))
 	return err
 }
 
