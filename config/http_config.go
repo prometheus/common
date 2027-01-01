@@ -727,7 +727,7 @@ func NewRoundTripperFromConfigWithContext(ctx context.Context, cfg HTTPClientCon
 			// CheckRedirect returns ErrUseLastResponse immediately so there are
 			// no subsequent requests.
 			if cfg.FollowRedirects {
-				rt = &sensitiveHeadersStripRT{next: rt}
+				rt = newSensitiveHeadersStripRT(cfg.HTTPHeaders, rt)
 			}
 			rt = NewHeadersRoundTripper(cfg.HTTPHeaders, rt)
 		}
@@ -1193,13 +1193,32 @@ var sensitiveHeadersOnRedirect = map[string]struct{}{
 // sensitiveHeadersStripRT strips sensitive headers from requests marked as
 // cross-host redirects before passing them to the underlying transport.
 type sensitiveHeadersStripRT struct {
-	next http.RoundTripper
+	next          http.RoundTripper
+	secretHeaders []string
+}
+
+func newSensitiveHeadersStripRT(headers *Headers, next http.RoundTripper) *sensitiveHeadersStripRT {
+	var secretHeaders []string
+	if headers != nil {
+		for name, h := range headers.Headers {
+			if len(h.Secrets) > 0 || len(h.Files) > 0 {
+				secretHeaders = append(secretHeaders, http.CanonicalHeaderKey(name))
+			}
+		}
+	}
+	return &sensitiveHeadersStripRT{
+		next:          next,
+		secretHeaders: secretHeaders,
+	}
 }
 
 func (rt *sensitiveHeadersStripRT) RoundTrip(req *http.Request) (*http.Response, error) {
 	if isCrossHostRedirect(req) {
 		req = cloneRequest(req)
 		for h := range sensitiveHeadersOnRedirect {
+			req.Header.Del(h)
+		}
+		for _, h := range rt.secretHeaders {
 			req.Header.Del(h)
 		}
 	}

@@ -113,9 +113,13 @@ type headersRoundTripper struct {
 // RoundTrip implements http.RoundTripper.
 func (rt *headersRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = cloneRequest(req)
+	crossHost := isCrossHostRedirect(req)
 	for n, h := range rt.config.Headers {
 		for _, v := range h.Values {
 			req.Header.Add(n, v)
+		}
+		if crossHost {
+			continue
 		}
 		for _, v := range h.Secrets {
 			req.Header.Add(n, string(v))
