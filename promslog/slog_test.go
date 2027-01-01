@@ -121,6 +121,24 @@ func TestDurationValues(t *testing.T) {
 	}
 }
 
+func TestReplaceAttrNonDurationAllocations(t *testing.T) {
+	for style, replaceAttr := range map[LogStyle]func([]string, slog.Attr) slog.Attr{
+		SlogStyle:  defaultReplaceAttr,
+		GoKitStyle: newGoKitStyleReplaceAttrFunc(NewLevel()),
+	} {
+		t.Run(string(style), func(t *testing.T) {
+			for _, attr := range []slog.Attr{slog.String("name", "example"), slog.Int("count", 1000)} {
+				var got slog.Attr
+				allocs := testing.AllocsPerRun(100, func() { got = replaceAttr(nil, attr) })
+				require.Truef(t, got.Equal(attr), "attribute changed: got %v, want %v", got, attr)
+				if allocs != 0 {
+					t.Errorf("replacing %s: got %g allocations per call, want 0", attr.Key, allocs)
+				}
+			}
+		})
+	}
+}
+
 func TestDynamicLevels(t *testing.T) {
 	var buf bytes.Buffer
 	wantedLevelCounts := map[string]int{"info": 1, "debug": 1}
@@ -316,6 +334,34 @@ func TestNewNopLogger(t *testing.T) {
 	called := false
 	logger.Info("test", "expensive", expensiveValuer{called: &called})
 	require.Falsef(t, called, "nop logger must not evaluate log arguments")
+}
+
+func BenchmarkReplaceAttrMix(b *testing.B) {
+	attrs := [...]slog.Attr{
+		slog.String("name", "example"),
+		slog.Int("count", 1000),
+		slog.Duration("elapsed", 1500*time.Millisecond),
+		slog.Bool("ok", true),
+	}
+	for _, tc := range []struct {
+		style       LogStyle
+		replaceAttr func([]string, slog.Attr) slog.Attr
+	}{
+		{SlogStyle, defaultReplaceAttr},
+		{GoKitStyle, newGoKitStyleReplaceAttrFunc(NewLevel())},
+	} {
+		b.Run(string(tc.style), func(b *testing.B) {
+			if got := tc.replaceAttr(nil, attrs[2]); !got.Equal(slog.String("elapsed", "1.5s")) {
+				b.Fatalf("unexpected duration attribute: %v", got)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				for _, attr := range attrs {
+					tc.replaceAttr(nil, attr)
+				}
+			}
+		})
+	}
 }
 
 func BenchmarkNopLogger(b *testing.B) {
