@@ -245,6 +245,54 @@ func TestNegotiateAccept(t *testing.T) {
 		expectedFmt       string
 	}{
 		{
+			name:              "zero quality protobuf falls back to text",
+			acceptHeaderValue: "application/vnd.google.protobuf;proto=io.prometheus.client.MetricFamily;encoding=delimited;q=0",
+			acceptedFormats:   []Format{FmtProtoDelim, FmtText},
+			expectedFmt:       "text/plain; version=0.0.4; charset=utf-8; escaping=values",
+		},
+		{
+			name:              "zero quality OpenMetrics falls back to text",
+			acceptHeaderValue: "application/openmetrics-text;version=2.0.0;q=0",
+			acceptedFormats:   []Format{FmtOpenMetrics_2_0_0, FmtText},
+			expectedFmt:       "text/plain; version=0.0.4; charset=utf-8; escaping=values",
+		},
+		{
+			name:              "unsupported positive quality does not enable rejected format",
+			acceptHeaderValue: "application/json;q=1, application/openmetrics-text;version=1.0.0;q=0",
+			acceptedFormats:   []Format{FmtOpenMetrics_1_0_0, FmtText},
+			expectedFmt:       "text/plain; version=0.0.4; charset=utf-8; escaping=values",
+		},
+		{
+			name:              "small positive quality remains acceptable",
+			acceptHeaderValue: "application/openmetrics-text;version=1.0.0;q=0.001",
+			acceptedFormats:   []Format{FmtOpenMetrics_1_0_0, FmtText},
+			expectedFmt:       "application/openmetrics-text; version=1.0.0; charset=utf-8; escaping=values",
+		},
+		{
+			name:              "zero quality OpenMetrics with wildcard falls back to text",
+			acceptHeaderValue: "application/openmetrics-text;version=2.0.0;q=0, */*;q=0.5",
+			acceptedFormats:   []Format{FmtOpenMetrics_2_0_0, FmtText},
+			expectedFmt:       "text/plain; version=0.0.4; charset=utf-8; escaping=values",
+		},
+		{
+			name:              "zero quality OpenMetrics with wildcard can still be the first format fallback",
+			acceptHeaderValue: "application/openmetrics-text;version=2.0.0;q=0, */*;q=0.5",
+			acceptedFormats:   []Format{FmtOpenMetrics_2_0_0},
+			expectedFmt:       "application/openmetrics-text; version=2.0.0; charset=utf-8; escaping=values",
+		},
+		{
+			name:              "zero quality text can still be the text fallback",
+			acceptHeaderValue: "text/plain;version=0.0.4;q=0",
+			acceptedFormats:   []Format{FmtText},
+			expectedFmt:       "text/plain; version=0.0.4; charset=utf-8; escaping=values",
+		},
+		{
+			name:              "zero quality clause does not exclude a format from another matching clause",
+			acceptHeaderValue: "application/openmetrics-text;version=2.0.0;q=0, */*;version=2.0.0;q=0.5",
+			acceptedFormats:   []Format{FmtOpenMetrics_2_0_0, FmtText},
+			expectedFmt:       "application/openmetrics-text; version=2.0.0; charset=utf-8; escaping=allow-utf-8",
+		},
+		{
 			name:              "requested OM 2.0-rc, accepted OM 2.0-rc",
 			acceptHeaderValue: "application/openmetrics-text;version=2.0.0-rc",
 			acceptedFormats:   []Format{FmtOpenMetrics_2_0_0_rc, FmtText},
