@@ -1178,3 +1178,65 @@ func TestOpenMetricsStreaming(t *testing.T) {
 	require.ErrorIs(t, dec.Decode(&mf3), io.EOF)
 	require.NoError(t, <-errCh)
 }
+
+func TestOpenMetricsMultiplePoints(t *testing.T) {
+	input := `# TYPE s summary
+s_count{job="api"} 1 0
+s_sum{job="api"} 2 0
+s{job="api",quantile="0.5"} 2 0
+s_count{job="api"} 3 1.25
+s_sum{job="api"} 12 1.25
+s{job="api",quantile="0.5"} 4 1.25
+# TYPE h histogram
+h_bucket{le="1"} 1 10
+h_bucket{le="+Inf"} 2 10
+h_count 2 10
+h_sum 3 10
+h_created 5
+h_created 11 12
+h_bucket{le="+Inf"} 1 12
+h_count 1 12
+h_sum 6 12
+# TYPE g gaugehistogram
+g_bucket{le="1"} 0.5 20
+g_bucket{le="+Inf"} 1 20
+g_gcount 1 20
+g_gsum 2 20
+g_bucket{le="+Inf"} 2 30
+g_gcount 2 30
+g_gsum 4 30
+# EOF
+`
+	families := decodeAllOpenMetrics(t, input, FmtOpenMetrics_1_0_0)
+	t.Run("summary", func(t *testing.T) {
+		points := families["s"].GetMetric()
+		require.Len(t, points, 2)
+		require.Equal(t, proto.Int64(0), points[0].TimestampMs)
+		require.Equal(t, int64(1250), points[1].GetTimestampMs())
+		for i, point := range points {
+			s := point.GetSummary()
+			require.Equal(t, []uint64{1, 3}[i], s.GetSampleCount())
+			require.Equal(t, []float64{2, 12}[i], s.GetSampleSum())
+			require.Len(t, s.Quantile, 1)
+			require.Equal(t, []float64{2, 4}[i], s.Quantile[0].GetValue())
+		}
+	})
+	t.Run("histogram", func(t *testing.T) {
+		points := families["h"].GetMetric()
+		require.Len(t, points, 2)
+		require.Equal(t, int64(10000), points[0].GetTimestampMs())
+		require.Equal(t, int64(12000), points[1].GetTimestampMs())
+		require.Len(t, points[0].Histogram.Bucket, 2)
+		require.Len(t, points[1].Histogram.Bucket, 1)
+		require.Equal(t, int64(5), points[0].Histogram.CreatedTimestamp.GetSeconds())
+		require.Equal(t, int64(11), points[1].Histogram.CreatedTimestamp.GetSeconds())
+	})
+	t.Run("gauge histogram", func(t *testing.T) {
+		points := families["g"].GetMetric()
+		require.Len(t, points, 2)
+		// A fractional bucket requires normalization of the entire first point only.
+		require.Equal(t, 1.0, points[0].Histogram.GetSampleCountFloat())
+		require.Equal(t, 1.0, points[0].Histogram.Bucket[1].GetCumulativeCountFloat())
+		require.Equal(t, uint64(2), points[1].Histogram.GetSampleCount())
+	})
+}
