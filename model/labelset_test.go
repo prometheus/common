@@ -15,6 +15,8 @@ package model
 
 import (
 	"encoding/json"
+	"sort"
+	"strconv"
 	"testing"
 )
 
@@ -170,5 +172,48 @@ func BenchmarkLabelSetStringMethod(b *testing.B) {
 	ls["foo11"] = "bar11"
 	for i := 0; i < b.N; i++ {
 		_ = ls.String()
+	}
+}
+
+func TestLabelSetBefore(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		a, b LabelSet
+		want bool
+	}{
+		{"equal", LabelSet{"a": "1"}, LabelSet{"a": "1"}, false},
+		{"size first", LabelSet{"a": "z"}, LabelSet{"a": "a", "b": ""}, true},
+		{"first value wins", LabelSet{"a": "1", "b": "2"}, LabelSet{"a": "2", "b": "1"}, true},
+		{"missing before empty", LabelSet{"b": ""}, LabelSet{"a": ""}, true},
+		{"missing before value", LabelSet{"b": "2", "c": ""}, LabelSet{"a": "", "b": "1"}, true},
+		{"value before missing", LabelSet{"a": "1", "b": ""}, LabelSet{"a": "2", "c": ""}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.a.Before(tc.b); got != tc.want {
+				t.Errorf("a.Before(b) = %t, want %t", got, tc.want)
+			}
+			if tc.b.Before(tc.a) {
+				t.Error("b.Before(a) = true, want false")
+			}
+		})
+	}
+}
+
+func BenchmarkSortMatrix(b *testing.B) {
+	series := make(Matrix, 1000)
+	for i := range series {
+		series[i] = &SampleStream{Metric: Metric{
+			MetricNameLabel: "requests_total",
+			"job":           "api",
+			"method":        "GET",
+			"code":          "200",
+			"instance":      LabelValue(strconv.Itoa(i * 791 % len(series))),
+		}}
+	}
+	m := make(Matrix, len(series))
+	b.ReportAllocs()
+	for b.Loop() {
+		copy(m, series)
+		sort.Sort(m)
 	}
 }

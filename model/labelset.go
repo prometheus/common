@@ -17,7 +17,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"sort"
 )
 
 // A LabelSet is a collection of LabelName and LabelValue pairs.  The LabelSet
@@ -58,48 +57,43 @@ func (ls LabelSet) Equal(o LabelSet) bool {
 	return true
 }
 
-// Before compares the metrics, using the following criteria:
-//
-// If m has fewer labels than o, it is before o. If it has more, it is not.
-//
-// If the number of labels is the same, the superset of all label names is
-// sorted alphanumerically. The first differing label pair found in that order
-// determines the outcome: If the label does not exist at all in m, then m is
-// before o, and vice versa. Otherwise the label value is compared
-// alphanumerically.
-//
-// If m and o are equal, the method returns false.
+// Before reports whether ls sorts before o. Sets with fewer labels sort first.
+// For equal-sized sets, the lexicographically first label name that differs
+// in presence or value determines the order. A missing label sorts before
+// a present one, even if its value is empty. Otherwise, values are compared
+// lexicographically.
 func (ls LabelSet) Before(o LabelSet) bool {
-	if len(ls) < len(o) {
-		return true
-	}
-	if len(ls) > len(o) {
-		return false
+	if len(ls) != len(o) {
+		return len(ls) < len(o)
 	}
 
-	lns := make(LabelNames, 0, len(ls)+len(o))
-	for ln := range ls {
-		lns = append(lns, ln)
+	// Track the first differing name in ls, regardless of map iteration order.
+	var first LabelName
+	var found, before, missingInOther bool
+	for name, value := range ls {
+		other, ok := o[name]
+		if ok && value == other {
+			continue
+		}
+		missingInOther = missingInOther || !ok
+		if !found || name < first {
+			first = name
+			found = true
+			before = ok && value < other
+		}
 	}
-	for ln := range o {
-		lns = append(lns, ln)
+
+	// Equal-sized sets with the same names need only one pass. A name
+	// unique to o can only put ls first.
+	if !missingInOther || before {
+		return before
 	}
-	// It's probably not worth it to de-dup lns.
-	sort.Sort(lns)
-	for _, ln := range lns {
-		mlv, ok := ls[ln]
-		if !ok {
+	for name := range o {
+		if name >= first {
+			continue
+		}
+		if _, ok := ls[name]; !ok {
 			return true
-		}
-		olv, ok := o[ln]
-		if !ok {
-			return false
-		}
-		if mlv < olv {
-			return true
-		}
-		if mlv > olv {
-			return false
 		}
 	}
 	return false
