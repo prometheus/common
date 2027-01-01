@@ -842,9 +842,149 @@ func TestEscapeMetricFamily(t *testing.T) {
 				},
 			},
 		},
+		{
+			name:   "counter exemplar, escaping needed",
+			scheme: UnderscoreEscaping,
+			input: &dto.MetricFamily{
+				Name: proto.String("my_metric"),
+				Help: proto.String("some help text"),
+				Type: dto.MetricType_COUNTER.Enum(),
+				Metric: []*dto.Metric{
+					{
+						Counter: &dto.Counter{
+							Value: proto.Float64(34.2),
+							Exemplar: &dto.Exemplar{
+								Label: []*dto.LabelPair{
+									{
+										Name:  proto.String("trace.id"),
+										Value: proto.String("abc"),
+									},
+								},
+								Value: proto.Float64(1),
+							},
+						},
+						Label: []*dto.LabelPair{
+							{
+								Name:  proto.String("some_label"),
+								Value: proto.String("labelvalue"),
+							},
+						},
+					},
+				},
+			},
+			expected: &dto.MetricFamily{
+				Name: proto.String("my_metric"),
+				Help: proto.String("some help text"),
+				Type: dto.MetricType_COUNTER.Enum(),
+				Metric: []*dto.Metric{
+					{
+						Counter: &dto.Counter{
+							Value: proto.Float64(34.2),
+							Exemplar: &dto.Exemplar{
+								Label: []*dto.LabelPair{
+									{
+										Name:  proto.String("trace_id"),
+										Value: proto.String("abc"),
+									},
+								},
+								Value: proto.Float64(1),
+							},
+						},
+						Label: []*dto.LabelPair{
+							{
+								Name:  proto.String("some_label"),
+								Value: proto.String("labelvalue"),
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			name:   "histogram exemplars, escaping needed",
+			scheme: ValueEncodingEscaping,
+			input: &dto.MetricFamily{
+				Name: proto.String("my_metric"),
+				Help: proto.String("some help text"),
+				Type: dto.MetricType_HISTOGRAM.Enum(),
+				Metric: []*dto.Metric{
+					{
+						Histogram: &dto.Histogram{
+							SampleCount: proto.Uint64(1),
+							SampleSum:   proto.Float64(0.5),
+							Bucket: []*dto.Bucket{
+								{
+									UpperBound:      proto.Float64(1),
+									CumulativeCount: proto.Uint64(1),
+									Exemplar: &dto.Exemplar{
+										Label: []*dto.LabelPair{
+											{
+												Name:  proto.String("trace.id"),
+												Value: proto.String("abc"),
+											},
+										},
+										Value: proto.Float64(0.5),
+									},
+								},
+							},
+							Exemplars: []*dto.Exemplar{
+								{
+									Label: []*dto.LabelPair{
+										{
+											Name:  proto.String("span.id"),
+											Value: proto.String("def"),
+										},
+									},
+									Value: proto.Float64(0.5),
+								},
+							},
+						},
+					},
+				},
+			},
+			expected: &dto.MetricFamily{
+				Name: proto.String("my_metric"),
+				Help: proto.String("some help text"),
+				Type: dto.MetricType_HISTOGRAM.Enum(),
+				Metric: []*dto.Metric{
+					{
+						Histogram: &dto.Histogram{
+							SampleCount: proto.Uint64(1),
+							SampleSum:   proto.Float64(0.5),
+							Bucket: []*dto.Bucket{
+								{
+									UpperBound:      proto.Float64(1),
+									CumulativeCount: proto.Uint64(1),
+									Exemplar: &dto.Exemplar{
+										Label: []*dto.LabelPair{
+											{
+												Name:  proto.String("U__trace_2e_id"),
+												Value: proto.String("abc"),
+											},
+										},
+										Value: proto.Float64(0.5),
+									},
+								},
+							},
+							Exemplars: []*dto.Exemplar{
+								{
+									Label: []*dto.LabelPair{
+										{
+											Name:  proto.String("U__span_2e_id"),
+											Value: proto.String("def"),
+										},
+									},
+									Value: proto.Float64(0.5),
+								},
+							},
+						},
+					},
+				},
+			},
+		},
 	}
 
-	unexportList := []any{dto.MetricFamily{}, dto.Metric{}, dto.LabelPair{}, dto.Counter{}, dto.Gauge{}}
+	unexportList := []any{dto.MetricFamily{}, dto.Metric{}, dto.LabelPair{}, dto.Counter{}, dto.Gauge{}, dto.Exemplar{}, dto.Histogram{}, dto.Bucket{}}
 
 	for _, scenario := range scenarios {
 		t.Run(scenario.name, func(t *testing.T) {

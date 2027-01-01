@@ -1138,6 +1138,27 @@ func TestOpenMetricsRoundTrip(t *testing.T) {
 	assertProtoEqual(t, inFams[1], gotFams["request_duration_seconds"])
 }
 
+func TestOpenMetricsExemplarLabelEscapingRoundTrip(t *testing.T) {
+	const input = `# TYPE job:requests counter
+job:requests_total 3.0 # {"trace.id"="abc"} 0.25
+# EOF
+`
+	utf8Format := FmtOpenMetrics_1_0_0.WithEscapingScheme(model.NoEscaping)
+	mf := decodeAllOpenMetrics(t, input, utf8Format)["job:requests_total"]
+	want := proto.Clone(mf).(*dto.MetricFamily)
+	want.Metric[0].Counter.Exemplar.Label[0].Name = proto.String("trace_dot_id")
+
+	var buf bytes.Buffer
+	format := FmtOpenMetrics_1_0_0.WithEscapingScheme(model.DotsEscaping)
+	enc := NewEncoder(&buf, format)
+	require.NoError(t, enc.Encode(mf))
+	require.NoError(t, enc.(Closer).Close())
+
+	got := decodeAllOpenMetrics(t, buf.String(), format)
+	assertProtoEqual(t, want, got["job:requests_total"])
+	require.Equal(t, "trace.id", mf.Metric[0].Counter.Exemplar.Label[0].GetName())
+}
+
 func TestOpenMetricsStreaming(t *testing.T) {
 	pr, pw := io.Pipe()
 	t.Cleanup(func() { _ = pr.Close() })
