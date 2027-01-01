@@ -254,8 +254,8 @@ func TestSortAlerts(t *testing.T) {
 	sort.Sort(alerts)
 
 	expected := []string{
-		"DiskFull[5ffe595][resolved]",
 		"InternalError[09cfd46][resolved]",
+		"DiskFull[5ffe595][resolved]",
 		"OutOfMemory[d43a602][resolved]",
 		"DiskFull[5ff4595][resolved]",
 		"OutOfMemory[d444602][resolved]",
@@ -264,6 +264,36 @@ func TestSortAlerts(t *testing.T) {
 	for i := range alerts {
 		if alerts[i].String() != expected[i] {
 			t.Errorf("expected alert %s at index %d, but got %s", expected[i], i, alerts[i].String())
+		}
+	}
+}
+
+func TestAlertsLessIsStrictOrder(t *testing.T) {
+	ts := time.Now()
+	// a starts earlier but ends later than b, so a must sort before b
+	// regardless of their end times.
+	a := &Alert{
+		Labels:   LabelSet{"alertname": "A"},
+		StartsAt: ts.Add(-6 * time.Minute),
+		EndsAt:   ts.Add(-1 * time.Minute),
+	}
+	b := &Alert{
+		Labels:   LabelSet{"alertname": "B"},
+		StartsAt: ts.Add(-5 * time.Minute),
+		EndsAt:   ts.Add(-4 * time.Minute),
+	}
+	alerts := Alerts{a, b}
+	if !alerts.Less(0, 1) {
+		t.Errorf("expected alert starting earlier to be less")
+	}
+	if alerts.Less(1, 0) {
+		t.Errorf("expected alert starting later not to be less")
+	}
+
+	for _, sorted := range []Alerts{{a, b}, {b, a}} {
+		sort.Sort(sorted)
+		if sorted[0] != a || sorted[1] != b {
+			t.Errorf("expected [%s %s], got [%s %s]", a.Name(), b.Name(), sorted[0].Name(), sorted[1].Name())
 		}
 	}
 }
