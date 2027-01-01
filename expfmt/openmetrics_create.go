@@ -586,10 +586,7 @@ func writeOpenMetricsCreated(w enhancedWriter,
 		return written, err
 	}
 
-	// TODO(beorn7): Format this directly from components of ts to
-	// avoid overflow/underflow and precision issues of the float
-	// conversion.
-	n, err = writeOpenMetricsFloat(w, float64(createdTimestamp.AsTime().UnixNano())/1e9)
+	n, err = writeOpenMetricsProtoTimestamp(w, createdTimestamp)
 	written += n
 	if err != nil {
 		return written, err
@@ -633,21 +630,25 @@ func writeExemplar(w enhancedWriter, e *dto.Exemplar) (int, error) {
 		if err != nil {
 			return written, err
 		}
-		err = e.Timestamp.CheckValid()
-		if err != nil {
-			return written, err
-		}
-		ts := e.Timestamp.AsTime()
-		// TODO(beorn7): Format this directly from components of ts to
-		// avoid overflow/underflow and precision issues of the float
-		// conversion.
-		n, err = writeOpenMetricsFloat(w, float64(ts.UnixNano())/1e9)
+		n, err = writeOpenMetricsProtoTimestamp(w, e.Timestamp)
 		written += n
 		if err != nil {
 			return written, err
 		}
 	}
 	return written, nil
+}
+
+// writeOpenMetricsProtoTimestamp preserves nanoseconds without converting the
+// timestamp to a float or requiring it to fit in an int64 count of nanoseconds.
+func writeOpenMetricsProtoTimestamp(w enhancedWriter, ts *timestamppb.Timestamp) (int, error) {
+	n, err := writeProtoTimestamp(w, ts)
+	if err != nil || ts.Nanos != 0 {
+		return n, err
+	}
+	// Keep whole seconds in OpenMetrics 1.0 floating-point form.
+	m, err := w.WriteString(".0")
+	return n + m, err
 }
 
 // writeOpenMetricsFloat works like writeFloat but appends ".0" if the resulting
