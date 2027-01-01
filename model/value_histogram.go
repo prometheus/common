@@ -51,23 +51,17 @@ type HistogramBucket struct {
 }
 
 func (s HistogramBucket) MarshalJSON() ([]byte, error) {
-	b, err := json.Marshal(s.Boundaries)
-	if err != nil {
-		return nil, err
+	buf := make([]byte, 0, 64)
+	buf = append(buf, '[')
+	buf = strconv.AppendInt(buf, int64(s.Boundaries), 10)
+	// FloatString uses fixed-point notation, including for very small values.
+	// Its numeric text (including NaN and infinities) needs no JSON escaping.
+	for _, v := range [...]FloatString{s.Lower, s.Upper, s.Count} {
+		buf = append(buf, ',', '"')
+		buf = strconv.AppendFloat(buf, float64(v), 'f', -1, 64)
+		buf = append(buf, '"')
 	}
-	l, err := json.Marshal(s.Lower)
-	if err != nil {
-		return nil, err
-	}
-	u, err := json.Marshal(s.Upper)
-	if err != nil {
-		return nil, err
-	}
-	c, err := json.Marshal(s.Count)
-	if err != nil {
-		return nil, err
-	}
-	return fmt.Appendf(nil, "[%s,%s,%s,%s]", b, l, u, c), nil
+	return append(buf, ']'), nil
 }
 
 func (s *HistogramBucket) UnmarshalJSON(buf []byte) error {

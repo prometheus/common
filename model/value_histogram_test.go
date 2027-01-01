@@ -15,6 +15,7 @@ package model
 
 import (
 	"encoding/json"
+	"math"
 	"reflect"
 	"regexp"
 	"testing"
@@ -297,6 +298,20 @@ func genSampleHistogram() *SampleHistogram {
 				Count:      1,
 			},
 		},
+	}
+}
+
+func TestHistogramBucketMarshalJSON(t *testing.T) {
+	for _, bucket := range []HistogramBucket{
+		{0, -1.25, 1e-10, 42},
+		{1, FloatString(math.Inf(-1)), FloatString(math.Inf(1)), FloatString(math.NaN())},
+		{2, FloatString(math.Copysign(0, -1)), math.SmallestNonzeroFloat64, math.MaxFloat64},
+	} {
+		want, err := json.Marshal([4]any{bucket.Boundaries, bucket.Lower, bucket.Upper, bucket.Count})
+		require.NoError(t, err)
+		got, err := bucket.MarshalJSON()
+		require.NoError(t, err)
+		require.Equal(t, string(want), string(got))
 	}
 }
 
